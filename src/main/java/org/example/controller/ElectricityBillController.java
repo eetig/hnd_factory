@@ -81,7 +81,15 @@ public class ElectricityBillController {
         if (!StpUtil.isLogin()) {
             throw new BusinessException("请先登录");
         }
+        return Result.success(computeBill(month, from, to));
+    }
 
+    /*
+     * 预提单算法本体（2026-12-04 抽出来）：
+     * 「国网实际电费」要按当月预提单的四组比例分账，比例必须和这里算出来的完全一致，
+     * 所以把它做成不校验登录、不带 HTTP 语义的方法，两边调同一份，不复制算法。
+     */
+    public Map<String, Object> computeBill(String month, String from, String to) {
         LocalDate start;
         LocalDate end;
         boolean customRange = from != null && !from.isBlank() && to != null && !to.isBlank();
@@ -372,6 +380,6 @@ public class ElectricityBillController {
         data.put("groupEstimate", groupEstimate);
         data.put("groupSum", groupSum.setScale(2, RoundingMode.HALF_UP));
         data.put("shares", shares);
-        return Result.success(data);
+        return data;
     }
 }

@@ -4009,3 +4009,70 @@ CREATE TABLE IF NOT EXISTS `inspect_record` (
   UNIQUE KEY `uk_inspect_record_uuid` (`client_uuid`),
   KEY `idx_inspect_record_finished` (`finished_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='巡检：每次巡检一条记录';
+
+-- 第 27 步：国网实际电费按月四组分摊（变更-292，2026-12-04）
+
+--
+
+-- 为什么：
+
+--   使用方原话「每个月时间电费会由国家电网下发，需要更具这个预估的比例进行分配实际金额」。
+
+--   预提单是"按读数现算"的，而实际电费是国家电网下发的**一个月一个总额**：
+
+--   四组各摊多少，必须沿用预提时那版比例，四组合计正好等于总额。
+
+--   所以这里存一条落库记录，并在**第一次录入时**把当月预提单的四组比例快照进 shares_json。
+
+--   之后只允许改总额/电量，比例按快照重算 —— 财务已经按这个比例走了 OA，
+
+--   事后有人把某块表读数改对，不能让已经发出去的金额变形。
+
+--
+
+-- 改前核对（只读）：
+
+--   SELECT COUNT(*) FROM information_schema.tables
+
+--    WHERE table_schema = DATABASE() AND table_name = 'electricity_actual';   -- 期望 0
+
+--
+
+-- 改后复核（只读）：
+
+--   SELECT COUNT(*) FROM information_schema.tables
+
+--    WHERE table_schema = DATABASE() AND table_name = 'electricity_actual';   -- 期望 1
+
+--   SELECT COUNT(*) FROM information_schema.statistics
+
+--    WHERE table_schema = DATABASE() AND table_name = 'electricity_actual'
+
+--      AND index_name = 'uk_electricity_actual_month' AND non_unique = 0;     -- 期望 1
+
+--
+
+-- 回滚（无损：新表、没有别的表引用它；回滚前如需留档先 CREATE TABLE ... AS SELECT）：
+
+--   DROP TABLE IF EXISTS `electricity_actual`;
+
+--
+
+-- 注：electricity_meter / electricity_reading 两张老表是早期手工建的，不在本文件里；
+-- 本表现在由代码依赖（ElectricityActualMapper），必须在本步跑完之后再部署后端。
+
+CREATE TABLE IF NOT EXISTS `electricity_actual` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `bill_month` varchar(7) NOT NULL COMMENT '账单月份 YYYY-MM（自然月，一个月只有一张国网账单）',
+  `total_amount` decimal(14,2) NOT NULL COMMENT '国网实际电费总额（元）',
+  `total_kwh` decimal(14,2) DEFAULT NULL COMMENT '国网实际总电量（度，选填；填了才能算实际单价）',
+  `estimate_amount` decimal(14,2) DEFAULT NULL COMMENT '录入时那版预提总额（元，快照）',
+  `estimate_kwh` decimal(14,2) DEFAULT NULL COMMENT '录入时那版预估总电量（度，快照）',
+  `shares_json` text NOT NULL COMMENT '四组快照 JSON：[{section,ratio,estimateKwh,actualAmount}]',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '首次录入人',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次录入时间（= 比例锁定时间）',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '最后修改人',
+  `updated_at` datetime DEFAULT NULL COMMENT '最后修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_electricity_actual_month` (`bill_month`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='电费：国网实际账单按月四组分摊（比例快照）';
