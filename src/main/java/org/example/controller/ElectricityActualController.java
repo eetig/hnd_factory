@@ -156,6 +156,17 @@ public class ElectricityActualController {
             throw new BusinessException("这个月还没有抄表数据，算不出四组比例，先补抄表再录实际电费");
         }
 
+        /*
+         * computeBill 在没有读数时不抛异常，只会返回 0 度 / 0 组用量；
+         * 那种情况四组比例全是 0，分下去会把整笔钱都算到最后一组，必须在这里拦掉。
+         */
+        BigDecimal estimateKwh = decimal(bill.get("estimateKwh"));
+        BigDecimal groupSum = decimal(bill.get("groupSum"));
+        if (estimateKwh == null || estimateKwh.compareTo(BigDecimal.ZERO) <= 0
+                || groupSum == null || groupSum.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("这个月还没有抄表数据，算不出四组比例，先补抄表再录实际电费");
+        }
+
         List<Map<String, Object>> shares = allocate(bill, totalAmount);
 
         ElectricityActual row = new ElectricityActual();
@@ -163,7 +174,7 @@ public class ElectricityActualController {
         row.setTotalAmount(totalAmount);
         row.setTotalKwh(totalKwh);
         row.setEstimateAmount(decimal(bill.get("advanceTotal")));
-        row.setEstimateKwh(decimal(bill.get("estimateKwh")));
+        row.setEstimateKwh(estimateKwh);
         row.setSharesJson(writeShares(shares));
         row.setCreatedBy(operator);
         row.setCreatedAt(LocalDateTime.now());
