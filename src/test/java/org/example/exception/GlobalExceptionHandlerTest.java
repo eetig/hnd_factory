@@ -39,6 +39,29 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("被管理员下线 → 401，且说「被管理员下线」，不是笼统的「已过期」")
+    void kickedOutSaysKicked() {
+        // 变更-294：两种 401 对使用方是两件事。说成"登录已过期"，
+        // 他会以为是自己电脑/客户端的问题，跑去重启，实际是管理员收回了权限。
+        ResponseEntity<ExcelResult<Void>> res = handler.handleNotLogin(
+                cn.dev33.satoken.exception.NotLoginException.newInstance(
+                        "login", cn.dev33.satoken.exception.NotLoginException.KICK_OUT, "t", "被踢"));
+        assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
+        assertTrue(String.valueOf(res.getBody().getMsg()).contains("管理员下线"),
+                "应说清是被下线：" + res.getBody().getMsg());
+    }
+
+    @Test
+    @DisplayName("普通未登录 → 401，文案保持「未登录或登录已过期」")
+    void plainNotLoginKeepsLegacyMessage() {
+        ResponseEntity<ExcelResult<Void>> res = handler.handleNotLogin(
+                cn.dev33.satoken.exception.NotLoginException.newInstance(
+                        "login", cn.dev33.satoken.exception.NotLoginException.NOT_TOKEN, "t", "无 token"));
+        assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
+        assertEquals("未登录或登录已过期", res.getBody().getMsg());
+    }
+
+    @Test
     @DisplayName("其余 Sa-Token 异常 → 403，且文案固定（不回显 e.getMessage()）")
     void otherSaTokenExceptionsAreForbiddenWithoutEcho() {
         ResponseEntity<ExcelResult<Void>> res =
