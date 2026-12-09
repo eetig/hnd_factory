@@ -3,37 +3,64 @@ package org.example.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 变更-294：登录一次永久有效的配置守卫。
  *
- * <p>坑：Spring 占位符 {@code ${NAME:default}} 里，默认值紧跟在第一个冒号后面。
- * 想表达「默认 -1」必须写成 {@code ${SA_TOKEN_TIMEOUT:--1}}。
- * 写成 {@code ${SA_TOKEN_TIMEOUT:-1}} 时，环境变量缺失会解析成 <b>1 秒</b>，
- * 表现是「刚登录就掉线、什么都点不动」，而且健康检查全绿，极难发现。
+ * <p>踩过两次坑，都是 {@code sa-token.timeout} 这一行：
+ * <ul>
+ *   <li>{@code ${SA_TOKEN_TIMEOUT:-1}} —— 环境变量缺失时默认值是「1 秒」，登录 1 秒后必掉线，
+ *       而健康检查照样全绿，线上表现为「刚登录就什么都点不动」。</li>
+ *   <li>{@code ${SA_TOKEN_TIMEOUT:--1}} —— Spring 绑定拿到字面量 {@code "--1"}，启动直接
+ *       {@code NumberFormatException: Failed to bind properties under 'sa-token.timeout' to long}，服务起不来。</li>
+ * </ul>
+ * 所以这一行必须写死 {@code -1}，不许再用占位符。
  */
 @DisplayName("Sa-Token 永久登录配置守卫（变更-294）")
 class SaTokenTimeoutGuardTest {
 
-    @Test
-    @DisplayName("token 有效期默认值必须是 -1，不能写成 1")
-    void tokenTimeoutDefaultMustBeMinusOne() throws Exception {
-        String yml;
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream("application.yml")) {
+    private static List<String> activeLines() throws Exception {
+        List<String> lines = new ArrayList<>();
+        try (InputStream in = SaTokenTimeoutGuardTest.class.getClassLoader()
+                .getResourceAsStream("application.yml")) {
             assertThat(in).as("application.yml 必须在 classpath 上").isNotNull();
-            yml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.trim().startsWith("#")) {
+                    lines.add(line);
+                }
+            }
         }
+        return lines;
+    }
 
-        assertThat(yml)
-                .as("要写成 ${SA_TOKEN_TIMEOUT:--1}；写成 ${SA_TOKEN_TIMEOUT:-1} 会解析成 1 秒，所有人登录后 1 秒掉线")
-                .contains("${SA_TOKEN_TIMEOUT:--1}");
+    @Test
+    @DisplayName("token 有效期必须是写死的 -1，且不许用占位符")
+    void tokenTimeoutMustBeHardcodedMinusOne() throws Exception {
+        List<String> lines = activeLines();
 
-        assertThat(yml)
-                .as("不允许出现 ${SA_TOKEN_TIMEOUT:-1}（少了那个负号，默认值变成 1 秒）")
-                .doesNotContain("${SA_TOKEN_TIMEOUT:-1}");
+        assertThat(lines)
+                .as("sa-token.timeout 要写死 -1（永不过期）")
+                .anySatisfy(line -> assertThat(line.trim()).startsWith("timeout: -1"));
+
+        assertThat(lines)
+                .as("这一行不许出现占位符：写 :‑1 会变成 1 秒，写 :--1 会让服务起不来")
+                .noneSatisfy(line -> assertThat(line).contains("SA_TOKEN_TIMEOUT"));
+    }
+
+    @Test
+    @DisplayName("活跃超时也要关掉，否则一直在用的人不受影响、闲一天的人照样掉线")
+    void activeTimeoutMustBeDisabled() throws Exception {
+        assertThat(activeLines())
+                .anySatisfy(line -> assertThat(line.trim()).startsWith("active-timeout: -1"));
     }
 }
