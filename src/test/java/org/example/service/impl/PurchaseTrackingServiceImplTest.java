@@ -8,6 +8,7 @@ import org.example.entity.MaterialStock;
 import org.example.entity.PurchaseTracking;
 import org.example.exception.BusinessException;
 import org.example.mapper.MaterialStockMapper;
+import org.example.mapper.PurchaseFollowUpMapper;
 import org.example.mapper.PurchaseTrackingMapper;
 import org.example.feign.ImgFeignClient;
 import org.example.util.PurchaseTrackingStatus;
@@ -64,6 +65,9 @@ class PurchaseTrackingServiceImplTest {
     @Mock
     private ImgFeignClient imgFeignClient;
 
+    @Mock
+    private PurchaseFollowUpMapper purchaseFollowUpMapper;
+
     @InjectMocks
     private PurchaseTrackingServiceImpl service;
 
@@ -72,6 +76,9 @@ class PurchaseTrackingServiceImplTest {
         // ServiceImpl 的 baseMapper 是**父类**的 protected 字段，@InjectMocks 认不出继承来的字段，
         // 这里显式塞一次（与 EquipmentLedgerServiceImplTest 同一做法）。
         ReflectionTestUtils.setField(service, "baseMapper", baseMapper);
+        // 列表接口会顺带做「催货统计」（一次 group by 拿全页），这个 mapper 也要塞进去，
+        // 否则 listPage 里一句 selectMaps 就是 NPE。Mock 默认返回空 List，正好等价于「这一页没有催货记录」。
+        ReflectionTestUtils.setField(service, "purchaseFollowUpMapper", purchaseFollowUpMapper);
     }
 
     private static PurchaseTrackingSaveDTO dto() {
