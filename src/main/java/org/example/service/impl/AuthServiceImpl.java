@@ -70,6 +70,16 @@ public class AuthServiceImpl implements AuthService {
         // 会话里记一份用户名：归档等地方要把"录入人"写成 username，
         // 而 getLoginIdAsString() 拿到的是**用户 id**（2026-10-20 修的，原先 created_by 存成 "1"）。
         StpUtil.getSession().set("username", user.getUsername());
+        // 在线会话（变更-294）：上面的 getSession() 是"按账号"的会话，所有设备共用一份，
+        // 管理员在「在线会话」页里没法据此区分是哪台机器。这里再把这台设备的画像写进
+        // **按 token 的会话**（is-share=false 后每台设备一个 token），列表才分得清电脑/手机。
+        cn.dev33.satoken.session.SaSession deviceSession = StpUtil.getTokenSession();
+        deviceSession.set("username", user.getUsername());
+        deviceSession.set("realName", user.getRealName());
+        deviceSession.set("device", org.example.audit.RequestMetadata.currentDevice());
+        deviceSession.set("ip", org.example.audit.RequestMetadata.currentIp());
+        deviceSession.set("ua", org.example.audit.RequestMetadata.currentUserAgent());
+        deviceSession.set("loginAt", System.currentTimeMillis());
 
         // 3. 组装返回
         SysRole role = loadRole(user);

@@ -30,6 +30,12 @@ public class GlobalExceptionHandler {
     // 未登录 / 登录失效（前端识别 401 后跳转登录页）
     @ExceptionHandler(NotLoginException.class)
     public ResponseEntity<ExcelResult<Void>> handleNotLogin(NotLoginException e) {
+        // 变更-294：「被管理员下线」必须和「自己过期了」分开说。
+        // 都报"登录已过期"的话，使用方会以为是程序自己掉了（历史上就是去重启客户端找原因），
+        // 实际是被后台踢了 —— 说清楚，他才不会白折腾。
+        if (NotLoginException.KICK_OUT.equals(e.getType())) {
+            return build(HttpStatus.UNAUTHORIZED, "你已被管理员下线，请重新登录");
+        }
         return build(HttpStatus.UNAUTHORIZED, "未登录或登录已过期");
     }
 

@@ -40,7 +40,11 @@ public class SaTokenConfigure implements WebMvcConfigurer {
      * 将来要给车间主任/采购开"只看自己那部分"的看板时，**另开一个只读接口**，
      * 不要把这里放开。
      */
-    private static final String[] ADMIN_READ_PATTERNS = {"/api/purchase/**"};
+    private static final String[] ADMIN_READ_PATTERNS = {
+            "/api/purchase/**",
+            // 在线会话（变更-294）：能看见"谁在哪台机器上登录着"、还能把人生踢下线，
+            // 这就是管理员权限本身，不能匿名可读，也不能只是"登录即可读"。
+            "/api/online-session/**"};
 
     /**
      * 「登录即可读」的接口（变更-129 分层访问）。

@@ -72,10 +72,16 @@ image:
 # Sa-Token 基础配置
 sa-token:
   token-name: satoken      # token 名称，前端请求头携带 satoken: <token>
-  timeout: ${SA_TOKEN_TIMEOUT:86400} # token 有效期（秒），86400 = 24 小时，-1 为永不过期
+  # 变更-294：改成永不过期。使用方 2026-12-09 原话「只要登录一次，就能一直自动登录」，
+  # 参照 B 站客户端那种"基本不用重新登录"的体验；原先 86400 秒（24 小时）到期就把人踢回登录页，
+  # 每天重启一次电脑就要重登一次，属于过时策略。要收回这条随时可改环境变量 SA_TOKEN_TIMEOUT。
+  timeout: ${SA_TOKEN_TIMEOUT:-1} # token 有效期（秒），-1 = 永不过期
   active-timeout: -1       # 活跃超时（秒），-1 表示不开启
   is-concurrent: true      # 允许同一账号并发登录
-  is-share: true           # 并发登录时共用一个 token
+  # 变更-294：改成 false。原来 true 时同账号所有设备共用一个 token，
+  # 管理员「下线某台设备」在协议上无法表达（一踢全踢，或踢了新的又顶掉旧的）。
+  # 改成 false 后每台设备各有一个 token，才能按设备逐条下线。
+  is-share: false
   token-style: uuid        # token 风格
   is-log: false            # 是否打印操作日志
   is-read-cookie: true     # 是否从 Cookie 读取 token
